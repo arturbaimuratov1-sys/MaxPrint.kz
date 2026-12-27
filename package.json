@@ -6,7 +6,7 @@
     "bot": "node bot/run.mjs",
     "dev": "next dev --webpack -H 127.0.0.1",
     "build": "next build --webpack",
-    "start": "next start -H 127.0.0.1",
+    "start": "next start -H 0.0.0.0",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "engines": {

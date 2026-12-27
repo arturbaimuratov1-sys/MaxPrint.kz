@@ -13,4 +13,4 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 MAXPRINT_DIR=/data PORT=8080
 COPY --from=build /app /app
-CMD ["sh","-c","test -n \"$CRM_PASSWORD\" && test -n \"$CRM_BOT_SECRET\" || exit 1; exec node node_modules/next/dist/bin/next start -H :: -p \"$PORT\""]
+CMD ["sh","-c",": \"${CRM_PASSWORD:?Set CRM_PASSWORD}\" \"${CRM_BOT_SECRET:?Set CRM_BOT_SECRET}\"; exec npm start -- -p \"$PORT\""]
