@@ -1,3 +1,19 @@
+.bot-link {
+  margin-bottom: 18px;
+  color: #505054;
+}
+.settings .toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+}
+.settings .toggle input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--red);
+  margin-left: auto;
+}
 .login,
 .crm {
   background: #f6f6f8;

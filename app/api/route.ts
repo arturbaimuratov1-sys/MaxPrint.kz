@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { publicConfig, saveConfig } from "../../lib/bot-config";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { NextRequest, NextResponse } from "next/server";
@@ -54,6 +55,7 @@ export function GET(req: NextRequest) {
     return req.nextUrl.searchParams.has("session")
       ? reply({ orders: null })
       : denied();
+  if (req.nextUrl.searchParams.has("bot")) return reply(publicConfig(db()));
   return reply({
     orders: db().prepare("SELECT * FROM orders ORDER BY id DESC").all(),
   });
@@ -89,6 +91,20 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   if (!body) return reply({ error: "Некорректный запрос" }, 400);
   const { action, password } = body;
+  if (action === "bot") {
+    if (!authorized(req)) return denied();
+    try {
+      return reply(saveConfig(db(), body.values));
+    } catch {
+      return reply(
+        {
+          error:
+            "Проверьте токен, ключ, модель и приветствие. Перед удалением ключа отключите соответствующую функцию.",
+        },
+        400,
+      );
+    }
+  }
   const busy = () =>
     reply({ error: "Слишком много запросов. Повторите через минуту." }, 429);
   if (action === "login") {
