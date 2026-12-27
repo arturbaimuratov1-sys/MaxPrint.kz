@@ -1,0 +1,12 @@
+node_modules/
+.next/
+data/
+.env*
+*.log
+.playwright-mcp/
+*.tsbuildinfo
+next-env.d.ts
+.checks/
+.preview/
+*.sqlite*
+crm-password.txt
