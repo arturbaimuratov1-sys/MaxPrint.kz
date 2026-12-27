@@ -1,0 +1,7 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production BOT_DATA_DIR=/data
+COPY bot bot
+COPY lib/price.ts lib/price.ts
+COPY package.json ./
+CMD ["node","bot/run.mjs"]

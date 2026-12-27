@@ -19,8 +19,6 @@ import {
 import { Order, blank, statuses, money, quote } from "../../lib/price";
 import { Logo, Modal, Product, Contact, post, WhatsApp } from "../shared";
 import "./crm.css";
-import Settings from "./settings";
-import { Bot } from "lucide-react";
 const value = (o: Order) => o.price ?? quote(o).total;
 const sum = (orders: Order[], key: (o: Order) => number) =>
   orders.filter((o) => o.status !== 5).reduce((n, o) => n + key(o), 0);
@@ -36,7 +34,6 @@ function Status({ status }: { status: number }) {
   return <span className={"status st" + status}>{statuses[status]}</span>;
 }
 export default function Crm() {
-  const [settings, configure] = useState(false);
   const [orders, setOrders] = useState<Order[] | null>(),
     [pass, password] = useState(""),
     [error, fail] = useState(""),
@@ -217,11 +214,6 @@ export default function Crm() {
         </div>
       </div>
       <section className="wrap">
-        {settings && <Settings close={() => configure(false)} />}
-        <button className="lightLink bot-link" onClick={() => configure(true)}>
-          <Bot size={19} />
-          Telegram и ИИ
-        </button>
         <div className="heading">
           <h2>{clients ? "Клиенты" : "Заказы"}</h2>
           <button className="btn red" onClick={() => open(blank)}>

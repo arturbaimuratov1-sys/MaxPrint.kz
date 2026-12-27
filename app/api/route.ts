@@ -1,31 +1,9 @@
-import { DatabaseSync } from "node:sqlite";
-import { publicConfig, saveConfig } from "../../lib/bot-config";
+import { db, directory } from "../../lib/db";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
-import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { NextRequest, NextResponse } from "next/server";
 import { quote, statuses, phoneKey, type Order } from "../../lib/price";
 export const runtime = "nodejs";
-const directory = process.env.MAXPRINT_DIR || "data";
-let instance: DatabaseSync;
-function db() {
-  if (instance) return instance;
-  mkdirSync(directory, { recursive: true });
-  const handle = new DatabaseSync(directory + "/maxprint.sqlite");
-  handle.exec(`PRAGMA busy_timeout=4000;
- PRAGMA journal_mode=WAL;
- CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT, kind INTEGER, size INTEGER, format INTEGER, qty INTEGER, comment TEXT, notes TEXT, paid INTEGER, status INTEGER, deadline TEXT, source TEXT, created TEXT, version INTEGER, price INTEGER);
- CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER);
- CREATE TABLE IF NOT EXISTS attempts (type TEXT, ts INTEGER);`);
-  if (
-    !handle
-      .prepare("PRAGMA table_info(orders)")
-      .all()
-      .some((column) => column.name === "price")
-  )
-    handle.exec("ALTER TABLE orders ADD COLUMN price INTEGER");
-  instance = handle;
-  return handle;
-}
 function secret() {
   if (process.env.CRM_PASSWORD) return process.env.CRM_PASSWORD;
   const path = directory + "/crm-password.txt";
@@ -55,7 +33,6 @@ export function GET(req: NextRequest) {
     return req.nextUrl.searchParams.has("session")
       ? reply({ orders: null })
       : denied();
-  if (req.nextUrl.searchParams.has("bot")) return reply(publicConfig(db()));
   return reply({
     orders: db().prepare("SELECT * FROM orders ORDER BY id DESC").all(),
   });
@@ -91,20 +68,6 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   if (!body) return reply({ error: "Некорректный запрос" }, 400);
   const { action, password } = body;
-  if (action === "bot") {
-    if (!authorized(req)) return denied();
-    try {
-      return reply(saveConfig(db(), body.values));
-    } catch {
-      return reply(
-        {
-          error:
-            "Проверьте токен, ключ, модель и приветствие. Перед удалением ключа отключите соответствующую функцию.",
-        },
-        400,
-      );
-    }
-  }
   const busy = () =>
     reply({ error: "Слишком много запросов. Повторите через минуту." }, 429);
   if (action === "login") {

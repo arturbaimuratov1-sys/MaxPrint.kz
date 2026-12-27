@@ -1,26 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { saveConfig, publicConfig, config } from "../lib/bot-config.ts";
 import { dialog, answer } from "../bot/dialog.mjs";
 import { quote } from "../lib/price.ts";
-test("Секреты не возвращаются в CRM и сохраняются при смене текста", () => {
-  const db = new DatabaseSync(":memory:");
-  const c = {
-    ...config(db),
-    token: "123456:" + "a".repeat(30),
-    key: "sk-" + "b".repeat(30),
-    enabled: true,
-    ai: true,
-  };
-  const result = saveConfig(db, c);
-  assert.equal("key" in result, false);
-  assert.equal("token" in result, false);
-  saveConfig(db, { ...c, key: "", token: "", hello: "Привет!" });
-  assert.equal(config(db).key, c.key);
-  assert.throws(() => saveConfig(db, { ...c, clearKey: true }));
-  db.close();
-});
 test("Telegram рассчитывает все виды печати, проверяет телефон и принимает заказ только после подтверждения", () => {
   for (const [steps, total] of [
     [["Готовые тиражи", "8", "100 × 100 см", "1"], 6000],
@@ -35,25 +16,70 @@ test("Telegram рассчитывает все виды печати, прове
       r = dialog(r.state, step, {});
     assert.equal(r.order, undefined);
     assert.equal(
-      dialog(r.state, "8 700 000 00 00", {}).order.phone,
+      dialog(
+        dialog(r.state, "8 700 000 00 00", {}).state,
+        "Подтвердить заказ",
+        {},
+      ).order.phone,
       "+77000000000",
     );
   }
 });
-test("ИИ получает только вопрос и корректно обрабатывает отказ API", async () => {
-  let calls = 0;
-  const mock = async (url, init) => {
-    calls++;
-    assert.equal(JSON.parse(init.body).input, "Что такое винил?");
+
+test("Свободный диалог DeepSeek и предложение без автоматического оформления", async () => {
+  let n = 0;
+  const api = async (url, options) => {
+    assert.equal(url, "https://api.deepseek.com/chat/completions");
+    const body = JSON.parse(options.body);
+    assert.equal(body.messages.length, n ? 4 : 2);
+    const result = n++
+      ? {
+          spec: {
+            kind: 2,
+            format: 2,
+            qty: 10,
+            size: 5,
+            price: 1,
+            stage: "review",
+          },
+        }
+      : { reply: "Какой тираж?" };
     return Response.json({
-      output: [{ content: [{ type: "output_text", text: "Тест" }] }],
+      choices: [{ message: { content: JSON.stringify(result) } }],
     });
   };
-  assert.equal(await answer("Что такое винил?", {}, mock), "Тест");
-  await answer("Телефон +7 700 000 00 00", {}, mock);
-  assert.equal(calls, 1);
+  const a = await answer("Нужна печать UV DTF на рулоне", {}, [], api);
+  const b = await answer("10 метров", {}, a.state.history, api);
+  assert.equal(b.state.stage, "confirm");
+  assert.match(b.text, /75.000/);
+  assert.equal(b.order, undefined);
+  await answer("+77000000000", {}, [], api);
+  assert.equal(n, 2);
   assert.match(
-    await answer("Сроки?", {}, async () => Response.error()),
+    (await answer("Тест", {}, [], async () => Response.error())).text,
     /manager/,
+  );
+});
+import { sendOrder } from "../bot/crm.mjs";
+test("Передача по частной сети и отказ при изменении прайса", async () => {
+  const env = {
+    CRM_URL: "http://crm.railway.internal:8080",
+    CRM_BOT_SECRET: "test",
+  };
+  const result = await sendOrder(env, "1:2", {}, async (url, init) => {
+    assert.equal(url.pathname, "/api/telegram");
+    assert.equal(init.headers.Authorization, "Bearer test");
+    return Response.json({ id: 7 });
+  });
+  assert.equal(result.id, 7);
+  assert.ok(
+    (
+      await sendOrder(
+        env,
+        "1:2",
+        {},
+        async () => new Response(null, { status: 409 }),
+      )
+    ).conflict,
   );
 });

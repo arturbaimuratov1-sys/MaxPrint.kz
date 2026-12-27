@@ -1,0 +1,14 @@
+**
+!app/
+!app/**
+!bot/
+!bot/**
+!lib/
+!lib/**
+!public/
+!public/**
+!package*.json
+!tsconfig.json
+!next.config.mjs
+!postcss.config.mjs
+!Dockerfile.*
