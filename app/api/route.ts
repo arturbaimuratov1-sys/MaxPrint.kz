@@ -34,6 +34,14 @@ export function GET(req: NextRequest) {
       ? reply({ orders: null })
       : denied();
   return reply({
+    expenses: db()
+      .prepare("SELECT * FROM expenses ORDER BY day DESC,rowid DESC")
+      .all(),
+    payments: db()
+      .prepare(
+        "SELECT p.* FROM payments p JOIN orders o ON o.id=p.orderId WHERE o.deletedAt IS NULL ORDER BY p.rowid DESC",
+      )
+      .all(),
     orders: db()
       .prepare("SELECT * FROM orders WHERE deletedAt IS NULL ORDER BY id DESC")
       .all(),
@@ -107,6 +115,53 @@ export async function POST(req: NextRequest) {
     const res = reply({ ok: true });
     res.cookies.delete("maxprint");
     return res;
+  }
+  if (action === "expense") {
+    if (!authorized(req)) return denied();
+    const { id, day, category, note, amount, version } = body.expense ?? {};
+    if (
+      typeof id !== "string" ||
+      !/^[-a-f0-9]{36}$/i.test(id) ||
+      typeof day !== "string" ||
+      !/^\d{4}-\d\d-\d\d$/.test(day) ||
+      !Number.isFinite(Date.parse(day)) ||
+      new Date(day).toISOString().slice(0, 10) !== day ||
+      day < "2000-01-01" ||
+      day >
+        new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Almaty" }) ||
+      !Number.isSafeInteger(amount) ||
+      amount < 0 ||
+      amount > 999999999 ||
+      !Number.isSafeInteger(version) ||
+      version < 0 ||
+      (!version && !amount) ||
+      typeof category !== "string" ||
+      !category.trim() ||
+      category.length > 60 ||
+      typeof note !== "string" ||
+      note.length > 300
+    )
+      return reply(
+        { error: "Проверьте дату, сумму и категорию расхода." },
+        400,
+      );
+    const result = version
+      ? db()
+          .prepare(
+            "UPDATE expenses SET day=?,amount=?,category=?,note=?,version=version+1 WHERE id=? AND version=?",
+          )
+          .run(day, amount, category, note, id, version)
+      : db()
+          .prepare(
+            "INSERT INTO expenses VALUES(?,?,?,?,?,1) ON CONFLICT DO NOTHING",
+          )
+          .run(id, day, amount, category, note);
+    if (!result.changes)
+      return reply(
+        { error: "Запись уже сохранена или изменена. Обновите страницу." },
+        409,
+      );
+    return reply({ ok: true });
   }
   if (action === "delete" || action === "restore") {
     if (!authorized(req)) return denied();

@@ -75,6 +75,24 @@ export function db() {
       throw Error("CRM import failed. Check the backup format.");
     }
   }
+  // Capture only changes to the cumulative paid field, atomically with the order.
+  handle.exec(`
+    CREATE TABLE IF NOT EXISTS expenses (
+      id TEXT PRIMARY KEY, day TEXT NOT NULL, amount INTEGER NOT NULL,
+      category TEXT NOT NULL, note TEXT NOT NULL, version INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS payments (
+      orderId INTEGER NOT NULL, amount INTEGER NOT NULL, recorded TEXT NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS initial_payment AFTER INSERT ON orders
+    WHEN NEW.paid > 0 BEGIN
+      INSERT INTO payments VALUES (NEW.id,NEW.paid,NEW.created);
+    END;
+    CREATE TRIGGER IF NOT EXISTS payment_change AFTER UPDATE OF paid ON orders
+    WHEN NEW.paid != OLD.paid BEGIN
+      INSERT INTO payments VALUES (NEW.id,NEW.paid-OLD.paid,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+    END;
+  `);
   instance = handle;
   return handle;
 }

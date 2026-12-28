@@ -25,6 +25,7 @@ import { Logo, Modal, Product, Contact, post, WhatsApp } from "../shared";
 import "./crm.css";
 import {
   Analytics,
+  type Ledger,
   Preferences,
   sum,
   value,
@@ -58,6 +59,7 @@ export default function Crm() {
     [status, filter] = useState(-1),
     [view, tab] = useState(0);
   const clients = view === 1;
+  const [ledger, setLedger] = useState<Ledger>({ payments: [], expenses: [] });
   const [settings, configure] = useState(false);
   const [prefs, setPrefs] = useState(defaults);
   const [order, edit] = useState<Order | null>(null),
@@ -80,6 +82,10 @@ export default function Crm() {
         details("");
       }
       setOrders(data.orders);
+      setLedger({
+        payments: data.payments ?? [],
+        expenses: data.expenses ?? [],
+      });
       setTrash(data.trash ?? []);
       if (!data.orders) toggleTrash(false);
     } catch {
@@ -295,6 +301,8 @@ export default function Crm() {
           <>
             {!order && !showTrash && message}
             <Analytics
+              ledger={ledger}
+              reload={load}
               key={prefs.period}
               orders={orders}
               open={open}
@@ -637,7 +645,8 @@ export default function Crm() {
             </div>
             <small>
               При изменении тиража или формата сумма пересчитается по прайсу.
-              Можно указать согласованную цену вручную.
+              Можно указать согласованную цену вручную. Изменение оплаты попадёт
+              в финансы датой сохранения.
             </small>
             <label>
               Заметки менеджера
