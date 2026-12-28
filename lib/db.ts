@@ -25,6 +25,56 @@ export function db() {
       .some((column) => column.name === "deletedAt")
   )
     handle.exec("ALTER TABLE orders ADD COLUMN deletedAt TEXT");
+  // A one-time Railway volume bootstrap. Never overwrite an existing order.
+  const seed = process.env.CRM_IMPORT_JSON;
+  if (seed) {
+    handle.exec("BEGIN IMMEDIATE");
+    try {
+      if (!handle.prepare("SELECT 1 FROM orders LIMIT 1").get()) {
+        const { orders } = JSON.parse(seed);
+        if (!Array.isArray(orders) || !orders.length)
+          throw Error("Invalid CRM import");
+        const fields = [
+          "id",
+          "name",
+          "phone",
+          "kind",
+          "size",
+          "format",
+          "qty",
+          "comment",
+          "notes",
+          "paid",
+          "status",
+          "deadline",
+          "source",
+          "created",
+          "version",
+          "price",
+        ];
+        const insert = handle.prepare(
+          "INSERT INTO orders (" +
+            fields.join(",") +
+            ",deletedAt) VALUES (" +
+            fields.map(() => "?").join(",") +
+            ",?)",
+        );
+        for (const order of orders) {
+          if (!Number.isSafeInteger(order.id) || order.id < 1)
+            throw Error("Invalid order ID");
+          insert.run(
+            ...fields.map((field) => order[field]),
+            order.deletedAt ?? null,
+          );
+        }
+      }
+      handle.exec("COMMIT");
+    } catch {
+      handle.exec("ROLLBACK");
+      handle.close();
+      throw Error("CRM import failed. Check the backup format.");
+    }
+  }
   instance = handle;
   return handle;
 }
