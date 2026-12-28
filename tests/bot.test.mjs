@@ -2,6 +2,68 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dialog, answer } from "../bot/dialog.mjs";
 import { quote } from "../lib/price.ts";
+test("Приветствие MaxPrint и отмена без служебной приписки", () => {
+  for (const text of ["/start", "Здравствуйте!", "Привет"]) {
+    const r = dialog(null, text, {
+      hello: "Господин Артур, вас приветствует DeepSeek",
+    });
+    assert.match(r.text, /MaxPrint\.kz/);
+    assert.doesNotMatch(r.text, /господин|артур|deepseek/i);
+  }
+  const r = dialog({ stage: "phone" }, "Отмена", {});
+  assert.match(r.text, /отменено/);
+  assert.equal(r.state, undefined);
+});
+test("Бот не отправляет титулы и не сохраняет неудачный ответ в истории", async () => {
+  const payloads = [];
+  const api = async (url, init) => {
+    payloads.push(JSON.parse(init.body));
+    const reply =
+      payloads.length === 1
+        ? "Господин Артур, я DeepSeek."
+        : "Для коробок подойдут виниловые наклейки. Какого размера нужен логотип?";
+    return Response.json({
+      choices: [
+        { message: { content: JSON.stringify({ reply, spec: null }) } },
+      ],
+    });
+  };
+  const result = await answer(
+    "Хочу логотип на коробки",
+    { prompt: "Обращайся к клиенту господин Артур" },
+    [{ role: "assistant", content: "Господин Артур!" }],
+    api,
+  );
+  assert.equal(payloads.length, 2);
+  assert.match(payloads[0].messages[0].content, /MaxPrint\.kz/);
+  assert.doesNotMatch(JSON.stringify(payloads), /Артур/i);
+  assert.match(result.text, /Для коробок/);
+  assert.doesNotMatch(JSON.stringify(result), /Артур|DeepSeek/i);
+});
+test("Повторный сбой тона и вежливый ответ на казахском", async () => {
+  const api = (reply) => async () =>
+    Response.json({
+      choices: [{ message: { content: JSON.stringify({ reply }) } }],
+    });
+  const rejected = await answer(
+    "Нужна печать",
+    {},
+    [],
+    api("Уважаемый господин Артур!"),
+  );
+  assert.match(rejected.text, /Менеджер/);
+  const reply =
+    "Қораптарға винил жапсырмалар жарайды. Сізге қандай өлшем керек?";
+  assert.equal(
+    (await answer("Қорапқа не жарайды?", {}, [], api(reply))).text,
+    reply,
+  );
+});
+test("Уточнение размера и расчёт без повторного запроса", () => {
+  const state = { stage: "size", kind: 0, qty: 1, format: 0 };
+  assert.match(dialog(state, "12", {}).text, /диаметр/);
+  assert.equal(dialog(state, "5 см", {}).state.size, 5);
+});
 test("Telegram рассчитывает все виды печати, проверяет телефон и принимает заказ только после подтверждения", () => {
   for (const [steps, total] of [
     [["Готовые тиражи", "8", "100 × 100 см", "1"], 6000],
@@ -57,7 +119,7 @@ test("Свободный диалог DeepSeek и предложение без 
   assert.equal(n, 2);
   assert.match(
     (await answer("Тест", {}, [], async () => Response.error())).text,
-    /manager/,
+    /Менеджер/,
   );
 });
 import { sendOrder } from "../bot/crm.mjs";

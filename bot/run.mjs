@@ -16,7 +16,7 @@ if (env.CRM_BOT_SECRET.length < 32)
   throw Error("CRM_BOT_SECRET must be at least 32 characters");
 const token = env.TELEGRAM_BOT_TOKEN;
 const c = {
-  hello: env.BOT_GREETING || "Здравствуйте! Я ИИ-помощник MaxPrint.kz.",
+  hello: env.BOT_GREETING,
   prompt: env.BOT_PROMPT,
   key: env.DEEPSEEK_API_KEY,
   model: env.DEEPSEEK_MODEL || "deepseek-flash",
@@ -76,10 +76,10 @@ async function handle(u) {
         wa;
     else if (receipt.conflict)
       result.text =
-        "Цена изменилась. Повторите расчёт /price или свяжитесь с /manager.";
+        "Цена изменилась. Нажмите «Рассчитать», чтобы узнать новую стоимость, или выберите «Менеджер».";
     else
       result = {
-        text: "Нет подтверждения от CRM. Повторите отправку той же заявки.",
+        text: "Пока не удалось подтвердить приём заявки. Нажмите «Подтвердить заказ» ещё раз. Повторная заявка не появится.",
         state: { ...s, event },
         buttons: ["Подтвердить заказ", "Отмена"],
       };
