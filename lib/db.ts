@@ -18,6 +18,13 @@ export function db() {
       .some((column) => column.name === "price")
   )
     handle.exec("ALTER TABLE orders ADD COLUMN price INTEGER");
+  if (
+    !handle
+      .prepare("PRAGMA table_info(orders)")
+      .all()
+      .some((column) => column.name === "deletedAt")
+  )
+    handle.exec("ALTER TABLE orders ADD COLUMN deletedAt TEXT");
   instance = handle;
   return handle;
 }

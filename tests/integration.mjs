@@ -62,6 +62,27 @@ try {
   assert.equal(orders[0].status, 0);
   assert.equal(orders[0].source, "Telegram");
   assert.equal(orders[0].paid, 0);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const change = (action, version, session = cookie) =>
+    fetch(env.CRM_URL + "/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie: session },
+      body: JSON.stringify({ action, order: { ...orders[0], version } }),
+    });
+  const list = async () =>
+    (await fetch(env.CRM_URL + "/api", { headers: { cookie } })).json();
+  assert.equal((await change("delete", 1, "")).status, 401);
+  assert.equal((await change("delete", 1)).status, 200);
+  const deleted = await list();
+  assert.equal(deleted.orders.length, 0);
+  assert.equal(deleted.trash[0].id, 1);
+  assert.equal((await change("save", 2)).status, 409);
+  assert.equal((await change("restore", 1)).status, 409);
+  assert.equal((await change("restore", 2)).status, 200);
+  const restored = await list();
+  assert.equal(restored.trash.length, 0);
+  assert.deepEqual(restored.orders[0], { ...orders[0], version: 3 });
+  console.log("PASS: delete, stale version, restore");
   console.log("PASS: authorization, price, duplicate, source, status, payment");
 } finally {
   server.kill();

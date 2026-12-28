@@ -34,7 +34,14 @@ export function GET(req: NextRequest) {
       ? reply({ orders: null })
       : denied();
   return reply({
-    orders: db().prepare("SELECT * FROM orders ORDER BY id DESC").all(),
+    orders: db()
+      .prepare("SELECT * FROM orders WHERE deletedAt IS NULL ORDER BY id DESC")
+      .all(),
+    trash: db()
+      .prepare(
+        "SELECT id,version,name,deletedAt FROM orders WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC",
+      )
+      .all(),
   });
 }
 function limited(type: string, limit: number) {
@@ -101,6 +108,34 @@ export async function POST(req: NextRequest) {
     res.cookies.delete("maxprint");
     return res;
   }
+  if (action === "delete" || action === "restore") {
+    if (!authorized(req)) return denied();
+    const { id, version } = body.order ?? {};
+    if (
+      !Number.isSafeInteger(id) ||
+      id < 1 ||
+      !Number.isSafeInteger(version) ||
+      version < 1
+    )
+      return reply({ error: "Некорректный номер или версия заказа." }, 400);
+    const removing = action === "delete";
+    const result = db()
+      .prepare(
+        "UPDATE orders SET deletedAt=?,version=version+1 WHERE id=? AND version=? AND (deletedAt IS NULL)=?",
+      )
+      .run(
+        removing ? new Date().toISOString() : null,
+        id,
+        version,
+        Number(removing),
+      );
+    if (!result.changes)
+      return reply(
+        { error: "Заказ уже изменён. Обновите список и повторите попытку." },
+        409,
+      );
+    return reply({ id });
+  }
   const staff = action === "save";
   if (staff && !authorized(req)) return denied();
   if (!staff && action !== "request")
@@ -153,7 +188,7 @@ export async function POST(req: NextRequest) {
   if (staff && o.id) {
     const changes = db()
       .prepare(
-        "UPDATE orders SET name=?,phone=?,kind=?,size=?,format=?,qty=?,comment=?,notes=?,paid=?,status=?,deadline=?,price=?,version=version+1 WHERE id=? AND version=?",
+        "UPDATE orders SET name=?,phone=?,kind=?,size=?,format=?,qty=?,comment=?,notes=?,paid=?,status=?,deadline=?,price=?,version=version+1 WHERE id=? AND version=? AND deletedAt IS NULL",
       )
       .run(...values, o.id, o.version).changes;
     if (!changes)

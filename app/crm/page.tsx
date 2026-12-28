@@ -15,6 +15,8 @@ import {
   Printer,
   BadgeCheck,
   Inbox,
+  Trash2,
+  Undo2,
 } from "lucide-react";
 import { Order, blank, statuses, money, quote } from "../../lib/price";
 import { Logo, Modal, Product, Contact, post, WhatsApp } from "../shared";
@@ -34,6 +36,10 @@ function Status({ status }: { status: number }) {
   return <span className={"status st" + status}>{statuses[status]}</span>;
 }
 export default function Crm() {
+  const [trash, setTrash] = useState<
+    (Pick<Order, "id" | "version" | "name"> & { deletedAt: string })[]
+  >([]);
+  const [showTrash, toggleTrash] = useState(false);
   const [orders, setOrders] = useState<Order[] | null>(),
     [pass, password] = useState(""),
     [error, fail] = useState(""),
@@ -61,6 +67,8 @@ export default function Crm() {
         details("");
       }
       setOrders(data.orders);
+      setTrash(data.trash ?? []);
+      if (!data.orders) toggleTrash(false);
     } catch {
       fail("Не удалось получить заказы. Обновите страницу.");
     }
@@ -91,6 +99,37 @@ export default function Crm() {
       password("");
       edit(null);
       reset();
+      await load();
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function moveOrder(
+    item: Pick<Order, "id" | "version">,
+    remove: boolean,
+  ) {
+    if (busy) return;
+    if (
+      remove &&
+      !window.confirm(
+        "Переместить заказ №" +
+          item.id +
+          " в корзину? Он исчезнет из истории клиента и расчётов. Его можно восстановить.",
+      )
+    )
+      return;
+    wait(true);
+    fail("");
+    try {
+      await post(remove ? "delete" : "restore", {
+        id: item.id,
+        version: item.version,
+      });
+      edit(null);
+      if (!remove) reset();
+      toggleTrash(false);
       await load();
     } catch (e) {
       fail((e as Error).message);
@@ -248,6 +287,22 @@ export default function Crm() {
                 onChange={(e) => search(e.target.value)}
               />
             </div>
+            {!clients && (
+              <button
+                className="trashLink"
+                title="Корзина"
+                aria-label="Корзина"
+                onClick={() => {
+                  fail("");
+                  toggleTrash(true);
+                  load();
+                }}
+              >
+                <Trash2 size={18} />
+                <span>Корзина</span>
+                {trash.length}
+              </button>
+            )}
             <button
               className="icon"
               aria-label="Обновить"
@@ -277,7 +332,7 @@ export default function Crm() {
               ))}
             </div>
           )}
-          {!order && message}
+          {!order && !showTrash && message}
           {clients ? (
             list.map((rows) => (
               <button
@@ -392,6 +447,36 @@ export default function Crm() {
           </div>
         </Modal>
       )}
+      {showTrash && (
+        <Modal
+          title="Корзина"
+          close={() => {
+            if (!busy) {
+              toggleTrash(false);
+              fail("");
+            }
+          }}
+        >
+          {message}
+          {!trash.length && <p>В корзине нет заказов.</p>}
+          {trash.map((item) => (
+            <div className="trashEntry" key={item.id}>
+              <div>
+                №{item.id} · {item.name}
+                <small>Удалён {day(item.deletedAt)}</small>
+              </div>
+              <button
+                disabled={busy}
+                className="lightLink"
+                onClick={() => moveOrder(item, false)}
+              >
+                <Undo2 size={16} />
+                Восстановить
+              </button>
+            </div>
+          ))}
+        </Modal>
+      )}
       {order && (
         <Modal
           close={() => {
@@ -499,6 +584,17 @@ export default function Crm() {
             <button className="btn red" disabled={busy}>
               {order.id ? "Сохранить изменения" : "Создать заказ"}
             </button>
+            {order.id > 0 && (
+              <button
+                type="button"
+                className="removeOrder"
+                disabled={busy}
+                onClick={() => moveOrder(order, true)}
+              >
+                <Trash2 size={17} />
+                Удалить заказ
+              </button>
+            )}
           </form>
         </Modal>
       )}

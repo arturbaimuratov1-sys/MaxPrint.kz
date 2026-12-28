@@ -32,7 +32,11 @@ export function WhatsApp() {
     </svg>
   );
 }
-export async function post(action: string, order?: Order, password?: string) {
+export async function post(
+  action: string,
+  order?: Order | Pick<Order, "id" | "version">,
+  password?: string,
+) {
   const res = await fetch("/api", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

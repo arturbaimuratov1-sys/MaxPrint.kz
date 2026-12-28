@@ -1,3 +1,47 @@
+.trashLink,
+.removeOrder,
+.trashEntry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.trashLink {
+  margin-left: auto;
+  padding: 10px 0;
+}
+.removeOrder {
+  justify-content: center;
+  padding: 10px;
+  color: var(--red);
+}
+.removeOrder:hover,
+.trashLink:hover {
+  color: #b0000c;
+}
+.trashEntry {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.trashEntry div {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.trashEntry small {
+  display: block;
+  color: var(--gray);
+}
+@media (max-width: 600px) {
+  .trashLink span {
+    display: none;
+  }
+  .tools .find {
+    min-width: 0;
+  }
+}
 .login,
 .crm {
   background: #f6f6f8;
